@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Joe's manifest, verbatim except one build fix: the package="com.cortana.hologram"
      attribute moved to namespace/applicationId in app/build.gradle (AGP 8 requirement). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Overlay & Foreground Permissions -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -14,11 +18,20 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Vulkan Hardware Requirements -->
-    <uses-feature android:name="android.hardware.vulkan.level" android:version="1" android:required="true" />
-    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="true" />
+    <uses-feature android:name="android.hardware.vulkan.level" android:version="1" android:required="false" />
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="false" />
+
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
 
     <application
+        android:name="dev.offlineagent.AgentApp"
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/no_data_extraction"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Cortana Hologram"
         android:supportsRtl="true"
@@ -54,11 +67,13 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".CompanionRoomActivity" android:exported="false" />
+        <activity android:name=".WorkspaceActivity" android:exported="false" />
+
         <!-- Transparent trampoline that listens with its own recognizer (v0.5) -->
         <activity
             android:name=".VoiceActivity"
             android:exported="false"
-            android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
