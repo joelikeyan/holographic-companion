@@ -12,7 +12,8 @@ object AndroidAdapters {
         snapshot.packageName == context.packageName && snapshot.isLabWindow && FixtureActivity.focused()
 
     fun openLab(context: Context) {
-        context.startActivity(Intent(context, FixtureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(context, FixtureActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     fun installedApps(context: Context): List<InstalledApp> {

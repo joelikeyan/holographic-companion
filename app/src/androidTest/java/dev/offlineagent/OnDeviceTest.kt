@@ -1,7 +1,12 @@
 package dev.offlineagent
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -9,6 +14,9 @@ import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import dev.offlineagent.automation.AndroidAdapters
 import dev.offlineagent.memory.AuditDatabase
 import dev.offlineagent.memory.Evidence
 import dev.offlineagent.memory.Vault
@@ -16,6 +24,7 @@ import dev.offlineagent.ui.MainActivity
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +50,57 @@ class OnDeviceTest {
             "dev.offlineagent.ui.LocalChatActivity", "com.cortana.hologram.WorkspaceActivity")) {
             assertFalse(manager.getActivityInfo(ComponentName(pkg, className), 0).exported)
         }
+    }
+
+    @Test fun reopeningLabFromConsolePreservesUnsavedDraft() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val labClass = "dev.offlineagent.fixture.FixtureActivity"
+        val draft = "Unsaved draft before pause"
+        val console = compose.activity
+
+        AndroidAdapters.openLab(context)
+        val lab = awaitResumed(labClass)
+        try {
+            instrumentation.runOnMainSync {
+                descendants(lab.window.decorView).filterIsInstance<Button>().first { it.text.toString() == "Open notes" }.performClick()
+                descendants(lab.window.decorView).filterIsInstance<EditText>().single().setText(draft)
+                lab.startActivity(Intent(lab, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
+            assertSame(console, awaitResumed(MainActivity::class.java.name))
+
+            // Exercise the same launch path as Controller.resume from application context.
+            AndroidAdapters.launch(context, context.packageName)
+            val reopened = awaitResumed(labClass)
+            try {
+                assertSame(lab, reopened)
+                instrumentation.runOnMainSync {
+                    assertEquals(draft, descendants(reopened.window.decorView).filterIsInstance<EditText>().single().text.toString())
+                }
+            } finally {
+                if (reopened !== lab) instrumentation.runOnMainSync { reopened.finish() }
+            }
+        } finally {
+            instrumentation.runOnMainSync { lab.finish() }
+        }
+    }
+
+    private fun awaitResumed(className: String): Activity {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var resumed: Activity? = null
+        compose.waitUntil(timeoutMillis = 5_000) {
+            instrumentation.runOnMainSync {
+                resumed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .singleOrNull { it.javaClass.name == className }
+            }
+            resumed != null
+        }
+        return checkNotNull(resumed)
+    }
+
+    private fun descendants(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) repeat(view.childCount) { yieldAll(descendants(view.getChildAt(it))) }
     }
 
     @Test fun auditRoundTripAndKeystore() = runTest {

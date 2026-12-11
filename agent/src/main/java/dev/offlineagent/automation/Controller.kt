@@ -5,12 +5,13 @@ import dev.offlineagent.AgentApp
 import dev.offlineagent.core.actions.Action
 import dev.offlineagent.core.actions.Expectation
 import dev.offlineagent.core.actions.FileOperation
-import dev.offlineagent.core.actions.Plan
 import dev.offlineagent.core.actions.Proof
 import dev.offlineagent.core.model.ModelAdapter
 import dev.offlineagent.core.perception.Snapshot
 import dev.offlineagent.core.perception.ScreenData
 import dev.offlineagent.core.planner.Planner
+import dev.offlineagent.core.planner.PlanningBudget
+import dev.offlineagent.core.planner.PlanningPass
 import dev.offlineagent.core.policy.Decision
 import dev.offlineagent.core.policy.Policy
 import dev.offlineagent.core.policy.Scope
@@ -200,11 +201,11 @@ class Controller(private val app: AgentApp) {
         var duplicateKey = ""
         var fallback = false
         var retries = 0
-        var attemptedPlans = 0
         var injectionLogged = false
-        // A planning bound covers malformed outputs and a screen that never stays stable.
-        val maxPlans = minOf(task.maximumActions * 4, 1_000)
-        while (step < task.maximumActions && attemptedPlans++ < maxPlans) {
+        val budget = PlanningBudget(task.maximumActions)
+        while (true) {
+            val pass = budget.next(step, finalProof != null) ?: break
+            val completionProof = if (pass == PlanningPass.VERIFY_COMPLETION) finalProof else null
             active(ticket, access)
             val issued = access.capture(task.target.packageName)
             val screen = issued.snapshot
@@ -226,7 +227,8 @@ class Controller(private val app: AgentApp) {
                 withTimeout(90_000) {
                     planner.plan(task.objective, screen, task.target.packageName, previous,
                         image?.jpeg?.takeIf { local.acceptsImages && !injectionDetected }, image?.text.orEmpty(),
-                        image?.let { "Image pixels map to screen X=${it.originX}+x*${it.scaleX}, Y=${it.originY}+y*${it.scaleY}." }.orEmpty(), task.target.fixture)
+                        image?.let { "Image pixels map to screen X=${it.originX}+x*${it.scaleX}, Y=${it.originY}+y*${it.scaleY}." }.orEmpty(),
+                        task.target.fixture, completionProof)
                 }
             } catch (timeout: TimeoutCancellationException) {
                 local.cancel()
@@ -244,6 +246,11 @@ class Controller(private val app: AgentApp) {
             val action = plan.actions.single()
             val actionName = action.javaClass.simpleName
             val proof = plan.expectedResult
+            if (!pass.allows(action)) {
+                log(id, actionName, screen.packageName, proof.proof.name,
+                    "Action limit reached; only completion verification remains", "failed", false)
+                break
+            }
             val risk = if (matches(live.snapshot, task)) Policy.authorize(plan, screen, live.snapshot, task.target)
                 else Decision.Block("The authorized window is no longer active")
             if (risk is Decision.Block) {
