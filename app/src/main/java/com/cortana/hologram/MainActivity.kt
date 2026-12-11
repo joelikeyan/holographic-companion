@@ -9,52 +9,62 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import dev.offlineagent.ui.MainActivity as AgentActivity
 
-/**
- * Launcher entry point. Translucent and finishes immediately:
- *  - If the "draw over other apps" permission is missing, opens the system
- *    settings screen so the user can grant it.
- *  - Otherwise starts the holographic overlay foreground service.
- */
+/** Main entry point and user-initiated system permission flow for the hologram. */
 class MainActivity : Activity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Runtime permissions: notifications (Android 13+) and the microphone,
-        // which her voice input needs. Denied mic just means she can't hear yet —
-        // the overlay still starts and she can still speak.
-        val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                needed.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            needed.add(Manifest.permission.RECORD_AUDIO)
-        }
-        if (needed.isNotEmpty()) {
-            requestPermissions(needed.toTypedArray(), 1001)
+        if (savedInstanceState != null) return
+        if (intent.action != ENABLE_OVERLAY) {
+            if (Settings.canDrawOverlays(this)) startOverlayService()
+            startActivity(Intent(this, AgentActivity::class.java))
+            finish()
+            return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
-        } else {
-            startOverlayService()
+        val needed = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) add(Manifest.permission.RECORD_AUDIO)
         }
-        finish()
+        if (needed.isEmpty()) requestOverlay() else requestPermissions(needed.toTypedArray(), RUNTIME_PERMISSIONS)
     }
 
-    private fun startOverlayService() {
-        val intent = Intent(this, HolographicOverlayService::class.java)
-        ContextCompat.startForegroundService(this, intent)
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == RUNTIME_PERMISSIONS) requestOverlay()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestOverlay() {
+        if (Settings.canDrawOverlays(this)) {
+            startOverlayService()
+            finish()
+        } else {
+            startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                OVERLAY_PERMISSION)
+        }
+    }
+
+    @Deprecated("Used for the system overlay settings result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == OVERLAY_PERMISSION) {
+            if (Settings.canDrawOverlays(this)) startOverlayService()
+            finish()
+        }
+    }
+
+    private fun startOverlayService() =
+        ContextCompat.startForegroundService(this, Intent(this, HolographicOverlayService::class.java))
+
+    companion object {
+        private const val ENABLE_OVERLAY = "com.cortana.hologram.ENABLE_OVERLAY"
+        private const val RUNTIME_PERMISSIONS = 1001
+        private const val OVERLAY_PERMISSION = 1002
     }
 }

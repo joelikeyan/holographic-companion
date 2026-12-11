@@ -1,7 +1,11 @@
 package com.cortana.hologram
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import dev.offlineagent.ui.MainActivity as AgentActivity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -34,8 +38,22 @@ class VoiceActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            report(HolographicOverlayService.ACTION_HEARD_ERROR, null)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+        } else {
+            beginRecognition()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) beginRecognition()
+        else report(HolographicOverlayService.ACTION_VOICE_UNAVAILABLE, null)
+    }
+
+    private fun beginRecognition() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            report(HolographicOverlayService.ACTION_VOICE_UNAVAILABLE, null)
             return
         }
         handler.postDelayed(timeoutRunnable, 12_000)
@@ -43,13 +61,20 @@ class VoiceActivity : Activity() {
     }
 
     private fun startListening() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         attempts++
         try {
             recognizer?.destroy()
         } catch (e: Exception) {
             // already gone
         }
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+        recognizer = try {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        } catch (_: RuntimeException) {
+            report(HolographicOverlayService.ACTION_VOICE_UNAVAILABLE, null)
+            return
+        }
+        recognizer?.apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -86,7 +111,8 @@ class VoiceActivity : Activity() {
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toString())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         try {
@@ -100,6 +126,13 @@ class VoiceActivity : Activity() {
         if (finished) return
         finished = true
         handler.removeCallbacks(timeoutRunnable)
+        if (intent.action == "com.cortana.hologram.DICTATE_OBJECTIVE") {
+            if (action == HolographicOverlayService.ACTION_HEARD && !text.isNullOrBlank()) {
+                setResult(RESULT_OK, Intent().putExtra(AgentActivity.EXTRA_DRAFT_OBJECTIVE, text))
+            }
+            finish()
+            return
+        }
         val svc = Intent(this, HolographicOverlayService::class.java).apply {
             this.action = action
             if (text != null) {
@@ -115,7 +148,7 @@ class VoiceActivity : Activity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(timeoutRunnable)
+        handler.removeCallbacksAndMessages(null)
         try {
             recognizer?.destroy()
         } catch (e: Exception) {

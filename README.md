@@ -1,5 +1,12 @@
 # Android Holographic System — Cortana Hologram Companion
 
+**Current build (0.8):** the floating hologram, offline Android agent console
+interactive room, workspace, local chat, and Companion Lab are packaged in one APK. See [integration and device
+setup](docs/combination.md) for SDK requirements, the signed APK build,
+manual permission onboarding and current capability limits.
+
+The sections below describe the original overlay and its design history.
+
 > Android shell, Native light,
 > Draggable node, Rendering bright.
 > Overlay high, Inference fast,
@@ -66,8 +73,7 @@ Open the folder in Android Studio, let it sync (it generates the Gradle
 wrapper), then **Run ▶** on a device with Vulkan support.
 
 ### Option C — Command line
-Requires JDK 17 + Android SDK (compileSdk 34). Generate the wrapper once
-(`gradle wrapper --gradle-version 8.9`), then:
+Requires JDK 17 and Android SDK Platform 36. The Gradle 8.13 wrapper is included.
 
 ```
 ./gradlew assembleDebug
@@ -79,12 +85,12 @@ APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ```
 chmod +x scripts/deploy_holographic_companion.sh
-./scripts/deploy_holographic_companion.sh
+./scripts/deploy_holographic_companion.sh DEVICE_SERIAL
 ```
 
-The script builds, installs, grants audio + overlay permissions, and starts
-the service. Model files are optional in v0.1 (the AI pipeline isn't wired
-yet); if present in `assets/models/`, they are pushed to the phone.
+The script builds and installs the debug APK on the selected ADB test device,
+then opens the launcher. Grant permissions in Android Settings and import a
+compatible model with the local model manager.
 
 ## Permissions & platform notes
 
@@ -95,8 +101,8 @@ yet); if present in `assets/models/`, they are pushed to the phone.
 - **Boot start**: Android 12+ restricts foreground-service starts from boot
   receivers on some devices. If the hologram doesn't return after a reboot,
   tap the app icon once — the receiver failure is handled silently by design.
-- **Vulkan**: the manifest requires Vulkan 1.1+ hardware, per the spec, so
-  the app won't install on devices without it.
+- **Graphics**: Vulkan capability is optional. The overlay and companion room
+  use Android Canvas.
 
 ## Roadmap (in order)
 

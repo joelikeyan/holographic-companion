@@ -23,7 +23,15 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import dev.offlineagent.AgentApp
+import dev.offlineagent.automation.Phase
+import dev.offlineagent.ui.MainActivity as AgentActivity
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
 class HolographicOverlayService : Service() {
@@ -43,13 +51,24 @@ class HolographicOverlayService : Service() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     @Volatile private var voiceBusy = false
+    private val overlayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controller get() = (application as AgentApp).controller
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
         startForegroundServiceNotification()
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
         setupOverlayWindow()
         initVoice()
+        overlayScope.launch {
+            controller.state.collect { state ->
+                overlayView.visibility = if (state.phase == Phase.RUNNING) View.GONE else View.VISIBLE
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -57,7 +76,8 @@ class HolographicOverlayService : Service() {
             ACTION_HEARD -> {
                 voiceBusy = false
                 val text = intent.getStringExtra(EXTRA_HEARD_TEXT)
-                if (!text.isNullOrBlank()) {
+                if (!text.isNullOrBlank() && controller.state.value.phase != Phase.RUNNING) {
+                    if (!Brain.isSmallTalk(text) && draftAgentTask(text)) return START_STICKY
                     val reply = Brain.respond(text)
                     val sleep = Brain.shouldSleep(text)
                     speak(reply, null)
@@ -70,6 +90,11 @@ class HolographicOverlayService : Service() {
                         }, 2600)
                     }
                 }
+            }
+            ACTION_VOICE_UNAVAILABLE -> {
+                voiceBusy = false
+                android.widget.Toast.makeText(this, "On-device speech recognition is unavailable",
+                    android.widget.Toast.LENGTH_LONG).show()
             }
             ACTION_HEARD_ERROR -> {
                 // She missed it — say so out loud instead of going silent (v0.5).
@@ -95,7 +120,9 @@ class HolographicOverlayService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Cortana AI Companion")
-            .setContentText("Volumetric Neural Mesh Active")
+            .setContentText("Floating hologram is active")
+            .setContentIntent(android.app.PendingIntent.getActivity(this, 0,
+                Intent(this, AgentActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE))
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .build()
@@ -310,85 +337,36 @@ class HolographicOverlayService : Service() {
 
     private fun initVoice() {
         tts = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
-                tts?.setSpeechRate(1.0f)
-                tts?.setPitch(1.12f)
-                ttsReady = true
-                pickFemaleVoice(0)
+            mainHandler.post {
+                val engine = tts ?: return@post
+                if (status != TextToSpeech.SUCCESS) return@post
+                val installed = engine.voices.orEmpty().filter {
+                    !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty()
+                }
+                val preferred = engine.defaultVoice?.takeIf { it in installed }
+                    ?: installed.filter { it.locale.language == Locale.getDefault().language }
+                        .maxByOrNull { it.quality }
+                ttsReady = preferred != null && engine.setVoice(preferred) == TextToSpeech.SUCCESS
+                if (ttsReady) engine.setPitch(1.12f)
             }
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onError(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {
-                if (utteranceId == "listen_prompt") {
-                    mainHandler.post { launchVoiceDialog() }
-                }
+            override fun onError(utteranceId: String?) = finishPrompt(utteranceId)
+            override fun onDone(utteranceId: String?) = finishPrompt(utteranceId)
+
+            private fun finishPrompt(utteranceId: String?) {
+                if (utteranceId == "listen_prompt") mainHandler.post { launchVoiceDialog() }
             }
         })
     }
 
-    /**
-     * Voice choice (v0.4, refined v0.6):
-     *  1. The user's own pick wins — the system default voice from
-     *     Settings > Accessibility > Text-to-speech, when it is female
-     *     (this is where downloaded natural voices get selected).
-     *  2. Otherwise the best DOWNLOADED (local, highest-quality) female
-     *     voice — natural voices live on-device, not in the cloud.
-     *  3. Otherwise any female voice the engine exposes (Google TTS names
-     *     some "en-us-x-sfg#female_1"; sfg/tpf are its female families).
-     *  4. Otherwise keep his default and lift the pitch as a fallback.
-     * The voice list can arrive asynchronously, so retry a few times.
-     */
-    private fun pickFemaleVoice(attempt: Int) {
-        val engine = tts ?: return
-        try {
-            val voices = engine.voices
-            if (voices.isNullOrEmpty()) {
-                if (attempt < 3) {
-                    mainHandler.postDelayed({ pickFemaleVoice(attempt + 1) }, 400)
-                } else {
-                    engine.setPitch(1.3f)
-                }
-                return
-            }
-
-            fun isFemale(v: android.speech.tts.Voice): Boolean =
-                v.name.contains("female", ignoreCase = true) ||
-                    (v.features?.any { it.contains("female", ignoreCase = true) } == true)
-
-            val systemDefault = try {
-                engine.defaultVoice
-            } catch (e: Exception) {
-                null
-            }
-            val localFemale = voices
-                .filter { isFemale(it) && !it.isNetworkConnectionRequired }
-                .maxByOrNull { it.quality }
-            val anyFemale = voices.firstOrNull { isFemale(it) }
-                ?: voices.firstOrNull {
-                    it.name.contains("x-sfg", ignoreCase = true) ||
-                        it.name.contains("x-tpf", ignoreCase = true)
-                }
-
-            val chosen = when {
-                systemDefault != null && isFemale(systemDefault) -> systemDefault
-                localFemale != null -> localFemale
-                else -> anyFemale
-            }
-            if (chosen != null) {
-                engine.voice = chosen
-                engine.setPitch(1.05f)
-            } else if (systemDefault != null) {
-                engine.voice = systemDefault
-                engine.setPitch(1.15f)
-            } else {
-                engine.setPitch(1.3f)
-            }
-        } catch (e: Exception) {
-            engine.setPitch(1.3f)
-        }
+    private fun draftAgentTask(text: String): Boolean {
+        val objective = text.trim().take(1_000).takeIf { it.isNotEmpty() } ?: return false
+        startActivity(Intent(this, AgentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(AgentActivity.EXTRA_DRAFT_OBJECTIVE, objective))
+        return true
     }
 
     private fun onTalkTap() {
@@ -423,16 +401,20 @@ class HolographicOverlayService : Service() {
     }
 
     private fun speak(text: String, utteranceId: String?) {
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId ?: "line")
+        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId ?: "line")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         super.onDestroy()
+        overlayScope.cancel()
+        ttsReady = false
+        mainHandler.removeCallbacksAndMessages(null)
         tts?.stop()
         tts?.shutdown()
-        if (::overlayView.isInitialized) {
+        tts = null
+        if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
             windowManager.removeView(overlayView)
         }
     }
@@ -440,6 +422,7 @@ class HolographicOverlayService : Service() {
     companion object {
         const val ACTION_HEARD = "com.cortana.hologram.ACTION_HEARD"
         const val ACTION_HEARD_CANCEL = "com.cortana.hologram.ACTION_HEARD_CANCEL"
+        const val ACTION_VOICE_UNAVAILABLE = "com.cortana.hologram.ACTION_VOICE_UNAVAILABLE"
         const val ACTION_HEARD_ERROR = "com.cortana.hologram.ACTION_HEARD_ERROR"
         const val EXTRA_HEARD_TEXT = "heard_text"
     }

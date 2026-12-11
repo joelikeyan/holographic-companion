@@ -5,18 +5,40 @@ plugins {
 
 android {
     namespace 'com.cortana.hologram'
-    compileSdk 34
+    compileSdk 36
+    buildToolsVersion "36.0.0"
 
     defaultConfig {
         applicationId 'com.cortana.hologram'
-        minSdk 26
-        targetSdk 34
-        versionCode 6
-        versionName '0.6.0'
+        minSdk 30
+        targetSdk 36
+        versionCode 8
+        versionName '0.8.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    def keyPath = providers.environmentVariable('OFFLINE_AGENT_KEYSTORE')
+    def passFile = providers.environmentVariable('OFFLINE_AGENT_SIGNING_PASSWORD_FILE')
+    signingConfigs {
+        if (keyPath.isPresent() && passFile.isPresent()) {
+            localRelease {
+                storeFile file(keyPath.get())
+                storePassword file(passFile.get()).text.trim()
+                keyAlias 'offline-agent'
+                keyPassword storePassword
+            }
+        }
+    }
+    packaging {
+        resources {
+            excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE.md', 'META-INF/LICENSE-notice.md']
+        }
     }
 
     buildTypes {
         release {
+            signingConfig signingConfigs.findByName('localRelease')
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -35,6 +57,18 @@ android {
 }
 
 dependencies {
+    implementation project(':agent')
+    implementation project(':agent-core')
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:${libs.versions.coroutines.get()}"
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
+    androidTestImplementation platform("androidx.compose:compose-bom:${libs.versions.composeBom.get()}")
+    androidTestImplementation 'androidx.activity:activity-compose:1.11.0'
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.coroutines.get()}"
+    androidTestImplementation "androidx.room:room-runtime:${libs.versions.room.get()}"
+    debugImplementation platform("androidx.compose:compose-bom:${libs.versions.composeBom.get()}")
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }
