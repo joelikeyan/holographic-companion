@@ -85,6 +85,12 @@ object Brain {
         return "go to sleep" in s || "goodnight" in s || "good night" in s || "goodbye" in s || "bye zoey" in s
     }
 
+    fun isSmallTalk(input: String): Boolean {
+        val phrase = input.trim().trimEnd('.', '?', '!').lowercase(Locale.ROOT)
+        return phrase in setOf("hello", "hi", "hey", "hey zoey", "how are you", "who are you",
+            "what time is it", "what is the date", "tell me a joke", "thank you", "goodnight", "go to sleep")
+    }
+
     fun respond(rawInput: String): String {
         val s = rawInput.lowercase().trim()
 

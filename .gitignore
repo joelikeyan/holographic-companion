@@ -9,3 +9,6 @@
 .externalNativeBuild
 .cxx
 assets/models/*.bin
+
+**/build/
+.kotlin/

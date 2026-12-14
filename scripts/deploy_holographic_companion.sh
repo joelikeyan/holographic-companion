@@ -1,34 +1,14 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-PACKAGE_NAME="com.cortana.hologram"
-APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-MODEL_DIR="/sdcard/Android/data/${PACKAGE_NAME}/files/models"
-
-echo "=== [1/5] Building Cortana Holographic Overlay Project ==="
-./gradlew assembleDebug
-
-echo "=== [2/5] Checking Connected ADB Device ==="
-adb devices | grep -v "List" | grep "device" || { echo "No ADB device detected!"; exit 1; }
-
-echo "=== [3/5] Syncing Local Models to Device Storage ==="
-adb shell mkdir -p "${MODEL_DIR}"
-if [ -f "./assets/models/whisper-tiny.bin" ]; then
-    adb push ./assets/models/whisper-tiny.bin "${MODEL_DIR}/"
+if [[ $# != 1 ]]; then
+    echo "Usage: $0 adb-device-serial" >&2
+    exit 2
 fi
-if [ -f "./assets/models/gemma-2b-it-cpu-int4.bin" ]; then
-    adb push ./assets/models/gemma-2b-it-cpu-int4.bin "${MODEL_DIR}/"
-fi
-
-echo "=== [4/5] Installing APK ==="
-adb install -r -g "${APK_PATH}"
-
-echo "=== [5/5] Granting Overlay & Audio Permissions ==="
-adb shell pm grant "${PACKAGE_NAME}" android.permission.RECORD_AUDIO
-adb shell appops set "${PACKAGE_NAME}" SYSTEM_ALERT_WINDOW allow
-
-echo "=== Launching Service ==="
-adb shell am startforegroundservice -n "${PACKAGE_NAME}/.HolographicOverlayService"
-
-echo "=== Deployment Complete: Cortana Active ==="
+device=(adb -s "$1")
+[[ "$("${device[@]}" get-state)" == device ]]
+./gradlew :app:assembleDebug
+"${device[@]}" install -r app/build/outputs/apk/debug/app-debug.apk
+"${device[@]}" shell am start -W -n com.cortana.hologram/.MainActivity
+echo "Grant overlay, notifications, microphone and accessibility only through Android settings."

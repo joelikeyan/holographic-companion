@@ -14,3 +14,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'HolographicCompanion'
 include ':app'
+
+include ':agent-core', ':runtime:native'
+
+include ':agent', ':fixtures'

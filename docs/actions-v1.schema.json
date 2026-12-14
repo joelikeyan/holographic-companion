@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Offline Android Agent action plan v1",
+  "type": "object",
+  "required": [
+    "version",
+    "snapshot_id",
+    "action_rationale",
+    "actions",
+    "expected_result"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "action_rationale": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "screenshot"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "type": {
+                "const": "tap"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "type": {
+                "const": "double_tap"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "type": {
+                "const": "long_press"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "x",
+              "y",
+              "endX",
+              "endY"
+            ],
+            "properties": {
+              "type": {
+                "const": "swipe"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "endX": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "endY": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "x",
+              "y",
+              "endX",
+              "endY"
+            ],
+            "properties": {
+              "type": {
+                "const": "drag"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "endX": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "endY": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "control",
+              "text"
+            ],
+            "properties": {
+              "type": {
+                "const": "type_text"
+              },
+              "control": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "control",
+              "forward"
+            ],
+            "properties": {
+              "type": {
+                "const": "scroll"
+              },
+              "control": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "forward": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "control"
+            ],
+            "properties": {
+              "type": {
+                "const": "select_control"
+              },
+              "control": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "control"
+            ],
+            "properties": {
+              "type": {
+                "const": "focus_accessible_window"
+              },
+              "control": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "packageName"
+            ],
+            "properties": {
+              "type": {
+                "const": "open_application"
+              },
+              "packageName": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "back"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "home"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "recents"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "milliseconds"
+            ],
+            "properties": {
+              "type": {
+                "const": "wait"
+              },
+              "milliseconds": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 3000
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "page"
+            ],
+            "properties": {
+              "type": {
+                "const": "browser_navigate"
+              },
+              "page": {
+                "enum": [
+                  "INDEX",
+                  "FORM"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "browser_back"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "browser_forward"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "browser_refresh"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "operation",
+              "name"
+            ],
+            "properties": {
+              "type": {
+                "const": "run_approved_operation"
+              },
+              "operation": {
+                "enum": [
+                  "CREATE_FOLDER",
+                  "ARCHIVE"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "question"
+            ],
+            "properties": {
+              "type": {
+                "const": "ask_user"
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "finish"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "stop"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "expected_result": {
+      "type": "object",
+      "required": [
+        "proof"
+      ],
+      "properties": {
+        "proof": {
+          "enum": [
+            "SCREEN_CHANGED",
+            "VISIBLE_LABEL",
+            "PACKAGE_VISIBLE",
+            "FOLDER_EXISTS",
+            "ARCHIVE_EXISTS",
+            "SNAPSHOT_AVAILABLE"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,20 @@
+<resources>
+    <string name="workspace_title">Companion workspace</string>
+    <string name="workspace_pin_app">Pin an app</string>
+    <string name="workspace_pin_document">Pin a document</string>
+    <string name="workspace_document">Document</string>
+    <string name="workspace_document_picker_unavailable">Android’s document picker is unavailable.</string>
+    <string name="workspace_document_unavailable">The document is unavailable or access has been revoked.</string>
+    <string name="workspace_app_unavailable">This app is no longer available.</string>
+    <string name="workspace_no_viewer">No installed app can open this document.</string>
+    <string name="workspace_already_pinned">Already pinned.</string>
+    <string name="workspace_limit">The workspace holds up to 24 shortcuts.</string>
+    <string name="workspace_pinned">Shortcut pinned.</string>
+    <string name="workspace_unpinned">Shortcut unpinned.</string>
+    <string name="workspace_empty">Pin apps and documents you want to open from this room.</string>
+    <string name="workspace_options">Options</string>
+    <string name="workspace_options_for">Options for %1$s</string>
+    <string name="workspace_unpin">Unpin shortcut</string>
+    <string name="workspace_move_up">Move up</string>
+    <string name="workspace_move_down">Move down</string>
+</resources>

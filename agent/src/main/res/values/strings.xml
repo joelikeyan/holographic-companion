@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Offline Android Agent</string>
+    <string name="accessibility_description">Reads user-authorized interfaces and performs actions during an explicitly started session. Pause and Stop are available in the session notification.</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
