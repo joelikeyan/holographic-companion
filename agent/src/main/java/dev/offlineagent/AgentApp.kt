@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 val Context.preferences by preferencesDataStore(name = "agent")
 
 class AgentApp : Application() {
+    val voice by lazy { ZoeyVoice(this) }
     val db by lazy { AuditDatabase.open(this) }
     val audit get() = db.audit()
     val vault by lazy { Vault() }

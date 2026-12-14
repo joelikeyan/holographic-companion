@@ -21,6 +21,7 @@ android {
 kotlin.jvmToolchain(17)
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
+    implementation("com.k2fsa.sherpa:sherpa-onnx:1.12.30@aar")
     implementation(project(":fixtures"))
     implementation(project(":agent-core"))
     implementation(project(":runtime:native"))

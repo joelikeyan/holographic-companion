@@ -1,6 +1,8 @@
 # Android Holographic System — Cortana Hologram Companion
 
-**Current build (0.8):** the floating hologram, offline Android agent console
+**0.9 voice update** — Choose Heart, Bella or Sarah in **Settings → Zoey’s voice**. Before a local build, run `python3 scripts/prepare-voice.py`. See [voice setup and preview builds](docs/voice.md).
+
+**Combined app (0.8)** — the floating hologram, offline Android agent console
 interactive room, workspace, local chat, and Companion Lab are packaged in one APK. See [integration and device
 setup](docs/combination.md) for SDK requirements, the signed APK build,
 manual permission onboarding and current capability limits.

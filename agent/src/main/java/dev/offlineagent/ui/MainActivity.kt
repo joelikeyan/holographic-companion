@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,6 +59,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.offlineagent.AgentApp
+import dev.offlineagent.core.speech.ZoeySpeaker
 import dev.offlineagent.automation.AndroidAdapters
 import dev.offlineagent.automation.Capture
 import dev.offlineagent.automation.Phase
@@ -72,7 +72,6 @@ import dev.offlineagent.memory.Workflow
 import dev.offlineagent.preferences
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -82,8 +81,6 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val agent get() = application as AgentApp
-    private var tts: TextToSpeech? = null
-    private var speechReady by mutableStateOf(false)
     private val incomingObjective = MutableStateFlow<String?>(null)
     private val incomingTab = MutableStateFlow<String?>(null)
 
@@ -91,16 +88,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         readObjective(intent)
-        tts = TextToSpeech(this) { status ->
-            runOnUiThread {
-                val engine = tts
-                val voices = if (status == TextToSpeech.SUCCESS) engine?.voices.orEmpty() else emptySet()
-                val voice = voices.filter { !it.isNetworkConnectionRequired &&
-                    "notInstalled" !in it.features && it.locale.language == Locale.getDefault().language }
-                    .maxByOrNull { it.quality }
-                speechReady = voice != null && engine?.setVoice(voice) == TextToSpeech.SUCCESS
-            }
-        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA5F2D1), onPrimary = Color(0xFF063628),
@@ -125,7 +112,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        tts?.shutdown()
+        agent.voice.stop(this)
         super.onDestroy()
     }
 
@@ -313,8 +300,8 @@ class MainActivity : ComponentActivity() {
                                 Text(session.message)
                                 if (session.action.isNotBlank()) Text("${session.action} · ${session.packageName}")
                                 if (session.rationale.isNotBlank()) Text(session.rationale)
-                                if (speechReady) OutlinedButton({
-                                    tts?.speak(session.message, TextToSpeech.QUEUE_FLUSH, null, "status")
+                                OutlinedButton({
+                                    agent.voice.speak(this@MainActivity, session.message)
                                 }) { Text("Read status aloud") }
                                 if (session.archiveRequest != null) {
                                     Text("Move ${session.archiveRequest} to the recoverable app archive?")
@@ -490,7 +477,24 @@ class MainActivity : ComponentActivity() {
                                         enabled = !active && !busy && Build.VERSION.SDK_INT >= 34)
                                     Text("Bundled offline OCR on fixture windows")
                                 }
-                                Text(if (speechReady) "Offline voice available" else "Offline voice unavailable for device language")
+                            }
+                        }
+                        item {
+                            Panel("Zoey’s voice") {
+                                Text("US English · On device")
+                                Text("Choose a voice for the hologram, task updates and chat. Tap a name to save it and hear a sample.")
+                                ZoeySpeaker.entries.forEach { choice ->
+                                    FilterChip(
+                                        selected = choice == agent.voice.speaker,
+                                        onClick = {
+                                            agent.voice.select(choice)
+                                            agent.voice.speak(this@MainActivity,
+                                                "Hi, I'm Zoey. I'm here, and I'm listening. What would you like to do today?")
+                                        },
+                                        label = { Text(choice.label) }
+                                    )
+                                }
+                                OutlinedButton({ agent.voice.stop(this@MainActivity) }) { Text("Stop playback") }
                             }
                         }
                         item {

@@ -16,7 +16,7 @@ for apk in "$@"; do
         exit 1
     fi
     info=$("$tools/aapt" dump badging "$apk")
-    [[ "$info" == *"package: name='com.cortana.hologram'"* && "$info" == *"sdkVersion:'30'"* ]]
+    [[ "$info" == *"package: name='${EXPECTED_APP_ID:-com.cortana.hologram}'"* && "$info" == *"sdkVersion:'30'"* ]]
     [[ "$info" == *"targetSdkVersion:'36'"* && "$info" == *"native-code: 'arm64-v8a' 'x86_64'"* ]]
     manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
     for component in FixtureActivity LocalChatActivity WorkspaceActivity AgentAccessibilityService HolographicOverlayService; do
@@ -25,5 +25,8 @@ for apk in "$@"; do
     [[ "$manifest" != *"TransportBackendDiscovery"* ]]
     contents=$("$tools/aapt" list "$apk")
     [[ "$contents" == *"assets/index.html"* && "$contents" == *"assets/form.html"* ]]
+    for item in assets/zoey/{model.int8.onnx,voices.bin,tokens.txt,lexicon-us-en.txt,phonemes.zip} lib/{arm64-v8a,x86_64}/libsherpa-onnx-jni.so; do
+        [[ "$contents" == *"$item"* ]] || { echo "Missing $item" >&2; exit 1; }
+    done
     sha256sum "$apk"
 done

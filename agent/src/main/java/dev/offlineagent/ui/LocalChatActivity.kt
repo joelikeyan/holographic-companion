@@ -7,7 +7,6 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
 import android.util.AtomicFile
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,7 +45,6 @@ import dev.offlineagent.core.model.ModelInput
 import dev.offlineagent.core.model.ModelOperation
 import dev.offlineagent.preferences
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -66,29 +64,15 @@ class LocalChatActivity : ComponentActivity() {
     @Serializable private data class Turn(val request: String, val reply: String)
     private val agent get() = application as AgentApp
     private val history by lazy { AtomicFile(filesDir.resolve("local-chat.enc")) }
-    private var speech: TextToSpeech? = null
-    private var offlineVoice by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        speech = TextToSpeech(this) { status ->
-            runOnUiThread {
-                val engine = speech ?: return@runOnUiThread
-                if (status != TextToSpeech.SUCCESS) return@runOnUiThread
-                val voice = engine.voices.orEmpty().filter {
-                    !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() &&
-                        it.locale.language == Locale.getDefault().language
-                }.maxByOrNull { it.quality }
-                offlineVoice = voice != null && engine.setVoice(voice) == TextToSpeech.SUCCESS
-            }
-        }
         setContent { MaterialTheme(colorScheme = darkColorScheme()) { Chat() } }
     }
 
     override fun onDestroy() {
-        speech?.shutdown()
-        speech = null
+        agent.voice.stop(this)
         super.onDestroy()
     }
 
@@ -207,12 +191,15 @@ class LocalChatActivity : ComponentActivity() {
                             .putExtra(MainActivity.EXTRA_OPEN_TAB, "Models"))
                     }, enabled = generation == null) { Text("Models") }
                 }
+                if (agent.voice.isSpeakingFor(this@LocalChatActivity)) {
+                    item { OutlinedButton({ agent.voice.stop(this@LocalChatActivity) }) { Text("Stop playback") } }
+                }
                 items(turns) { turn ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(turn.request, style = MaterialTheme.typography.titleMedium)
                         Text(turn.reply)
-                        if (offlineVoice) OutlinedButton({
-                            speech?.speak(turn.reply, TextToSpeech.QUEUE_FLUSH, null, "local-chat")
+                        OutlinedButton({
+                            agent.voice.speak(this@LocalChatActivity, turn.reply)
                         }) { Text("Read reply aloud") }
                     }
                 }

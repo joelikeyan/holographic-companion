@@ -33,7 +33,7 @@
         android:dataExtractionRules="@xml/no_data_extraction"
         android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Cortana Hologram"
+        android:label="${companionLabel}"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 

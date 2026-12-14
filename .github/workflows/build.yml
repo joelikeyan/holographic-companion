@@ -20,6 +20,8 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Prepare verified offline voice
+        run: python3 scripts/prepare-voice.py
       - name: Validate and build the APKs
         run: ./gradlew lint test assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Verify APK and write checksum

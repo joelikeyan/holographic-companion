@@ -13,8 +13,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -26,7 +24,6 @@ import androidx.core.content.ContextCompat
 import dev.offlineagent.AgentApp
 import dev.offlineagent.automation.Phase
 import dev.offlineagent.ui.MainActivity as AgentActivity
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,10 +43,7 @@ class HolographicOverlayService : Service() {
     private var expandedHeight = 1200
     private var haloSize = 180
 
-    // --- Voice (v0.3, reworked v0.4): TTS speaks; the system speech dialog
-    // (VoiceActivity) listens; replies come from Brain.kt.
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private val voice get() = (application as AgentApp).voice
     @Volatile private var voiceBusy = false
     private val overlayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller get() = (application as AgentApp).controller
@@ -63,7 +57,6 @@ class HolographicOverlayService : Service() {
             return
         }
         setupOverlayWindow()
-        initVoice()
         overlayScope.launch {
             controller.state.collect { state ->
                 overlayView.visibility = if (state.phase == Phase.RUNNING) View.GONE else View.VISIBLE
@@ -80,7 +73,7 @@ class HolographicOverlayService : Service() {
                     if (!Brain.isSmallTalk(text) && draftAgentTask(text)) return START_STICKY
                     val reply = Brain.respond(text)
                     val sleep = Brain.shouldSleep(text)
-                    speak(reply, null)
+                    voice.speak(this, reply)
                     if (sleep) {
                         mainHandler.postDelayed({
                             if (isExpanded && ::overlayView.isInitialized) {
@@ -99,7 +92,7 @@ class HolographicOverlayService : Service() {
             ACTION_HEARD_ERROR -> {
                 // She missed it — say so out loud instead of going silent (v0.5).
                 voiceBusy = false
-                speak(Brain.didntCatch(), null)
+                voice.speak(this, Brain.didntCatch())
             }
             ACTION_HEARD_CANCEL -> voiceBusy = false
         }
@@ -335,32 +328,6 @@ class HolographicOverlayService : Service() {
     // Voice wiring
     // ------------------------------------------------------------------
 
-    private fun initVoice() {
-        tts = TextToSpeech(applicationContext) { status ->
-            mainHandler.post {
-                val engine = tts ?: return@post
-                if (status != TextToSpeech.SUCCESS) return@post
-                val installed = engine.voices.orEmpty().filter {
-                    !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty()
-                }
-                val preferred = engine.defaultVoice?.takeIf { it in installed }
-                    ?: installed.filter { it.locale.language == Locale.getDefault().language }
-                        .maxByOrNull { it.quality }
-                ttsReady = preferred != null && engine.setVoice(preferred) == TextToSpeech.SUCCESS
-                if (ttsReady) engine.setPitch(1.12f)
-            }
-        }
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onError(utteranceId: String?) = finishPrompt(utteranceId)
-            override fun onDone(utteranceId: String?) = finishPrompt(utteranceId)
-
-            private fun finishPrompt(utteranceId: String?) {
-                if (utteranceId == "listen_prompt") mainHandler.post { launchVoiceDialog() }
-            }
-        })
-    }
-
     private fun draftAgentTask(text: String): Boolean {
         val objective = text.trim().take(1_000).takeIf { it.isNotEmpty() } ?: return false
         startActivity(Intent(this, AgentActivity::class.java)
@@ -370,21 +337,19 @@ class HolographicOverlayService : Service() {
     }
 
     private fun onTalkTap() {
-        if (voiceBusy) {
-            tts?.stop()
+        if (voiceBusy || voice.isSpeakingFor(this)) {
+            voice.stop(this)
             voiceBusy = false
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            speak("I need microphone permission to hear you. Open my app once and allow the microphone, then tap me again.", null)
+            voice.speak(this, "I need microphone permission to hear you. Open my app once and allow the microphone, then tap me again.")
             return
         }
-        if (ttsReady) {
-            speak(Brain.listenPrompt(), "listen_prompt")
-        } else {
-            launchVoiceDialog()
+        voice.speak(this, Brain.listenPrompt()) {
+            if (controller.state.value.phase != Phase.RUNNING) launchVoiceDialog()
         }
     }
 
@@ -400,20 +365,13 @@ class HolographicOverlayService : Service() {
         }
     }
 
-    private fun speak(text: String, utteranceId: String?) {
-        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId ?: "line")
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         super.onDestroy()
         overlayScope.cancel()
-        ttsReady = false
         mainHandler.removeCallbacksAndMessages(null)
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        voice.stop(this)
         if (::overlayView.isInitialized && overlayView.isAttachedToWindow) {
             windowManager.removeView(overlayView)
         }

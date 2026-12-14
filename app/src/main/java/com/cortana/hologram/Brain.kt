@@ -87,7 +87,7 @@ object Brain {
 
     fun isSmallTalk(input: String): Boolean {
         val phrase = input.trim().trimEnd('.', '?', '!').lowercase(Locale.ROOT)
-        return phrase in setOf("hello", "hi", "hey", "hey zoey", "how are you", "who are you",
+        return phrase in setOf("hello", "hi", "hey", "hey zoey", "hey zoe", "how are you", "who are you",
             "what time is it", "what is the date", "tell me a joke", "thank you", "goodnight", "go to sleep")
     }
 
@@ -125,7 +125,7 @@ object Brain {
             "sing" in s ->
                 "La la laaa. That's the free sample. The full album is a future upgrade."
 
-            "hello" in s || s == "hi" || s.startsWith("hi ") || "hey zoey" in s || "hey" in s && "zoey" in s ->
+            "hello" in s || s == "hi" || s.startsWith("hi ") || "hey zoe" in s || "hey" in s && "zoey" in s ->
                 greetings.random(Random)
 
             else -> fallbacks.random(Random)

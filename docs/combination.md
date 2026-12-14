@@ -12,7 +12,7 @@ local model manager. The workspace pins installed apps and documents selected th
 
 | Project | Source inspected | Integration |
 |---|---|---|
-| holographic-companion | Android launcher, floating avatar, foreground overlay and Android speech code. | Retained as the host. Speech uses the on-device recognizer and an installed offline TTS voice. Ordinary speech drafts a natural-language objective for owner review. |
+| holographic-companion | Android launcher, floating avatar, foreground overlay and Android speech code. | Retained as the host. Speech uses the on-device recognizer and the bundled [Zoey voice](voice.md). Ordinary speech drafts a natural-language objective for owner review. |
 | chatgpt-voice-assistant | Desktop Python CLI using PortAudio, OpenAI chat, and remote speech services. | Its voice workflow is represented through Android's offline APIs. No Python CLI or hosted clients were imported. |
 | Vision-Agents | Python framework for real-time video agents with Stream transport and optional hosted inference plugins. | The local vision path uses Android accessibility windows, fixture screenshots, bundled OCR and the imported LiteRT-LM JNI adapter. The Python server and video transports are excluded. |
 | Bytebot | The selected checkout contains Kubernetes Helm deployment charts, including an agent configured with a hosted model key. | The handset action loop comes from the existing OfflineAndroidAgent code. It applies the strict versioned contract, verifies results and exposes notification Stop. Helm and desktop automation are excluded. |
@@ -44,11 +44,13 @@ path. A phone connection is only needed for the optional connected tests.
 Set JAVA_HOME to JDK 17, and set ANDROID_HOME to an Android SDK with the
 command-line tools, Platform 36, Build Tools 36.0.0 and Platform Tools.
 
+    python3 scripts/prepare-voice.py
     ./gradlew lint test assembleDebug :app:assembleDebugAndroidTest
     ./gradlew :app:connectedDebugAndroidTest
 
 On Windows, use:
 
+    py -3 scripts/prepare-voice.py
     .\gradlew.bat lint test assembleDebug
     .\gradlew.bat connectedDebugAndroidTest
 
@@ -83,7 +85,7 @@ See [supervised device checks](evaluation.md) and [build verification](verificat
   scrolling and Back in the selected app. Coordinate gestures and screenshots
   are scoped to the focused, identified Companion Lab window. Consequential or ambiguous controls
   require manual handling. The overlay is hidden during a run.
-- The APK contains no model weights. UI-TARS-2B-SFT,
+- The APK includes speech weights. Chat and vision model weights are separate. UI-TARS-2B-SFT,
   Qwen2.5-VL-3B-Instruct and GUI-Actor-2B still need compatible licensed
   artifacts and Android-device benchmarking. No checkpoint or runtime
   combination has been selected from real-device results.

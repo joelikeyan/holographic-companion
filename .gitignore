@@ -12,3 +12,5 @@ assets/models/*.bin
 
 **/build/
 .kotlin/
+
+/voice-pack/
