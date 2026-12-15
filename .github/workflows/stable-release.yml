@@ -1,0 +1,133 @@
+name: Stable signed APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-apk-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ github.repository == 'joelikeyan/holographic-companion' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: stable-release
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Validate and test without signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew lint test assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-build-cache --no-configuration-cache --console=plain --stacktrace
+
+      - name: Build release with persistent signing key
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.OFFLINE_AGENT_KEYSTORE_BASE64 }}
+          RELEASE_PASSWORD: ${{ secrets.OFFLINE_AGENT_SIGNING_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.OFFLINE_AGENT_CERT_SHA256 }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+
+          [[ -n "$RELEASE_KEYSTORE_B64" && -n "$RELEASE_PASSWORD" ]] || {
+            echo "::error::Signing secrets are missing."
+            exit 1
+          }
+          expected=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || {
+            echo "::error::Set OFFLINE_AGENT_CERT_SHA256 to the trusted certificate fingerprint."
+            exit 1
+          }
+
+          sign_dir=$(mktemp -d "${RUNNER_TEMP:?}/companion-signing.XXXXXXXX")
+          trap 'rm -rf -- "$sign_dir"' EXIT
+
+          export OFFLINE_AGENT_KEYSTORE="$sign_dir/release.p12"
+          export OFFLINE_AGENT_SIGNING_PASSWORD_FILE="$sign_dir/password.txt"
+
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > "$OFFLINE_AGENT_KEYSTORE"
+          printf '%s' "$RELEASE_PASSWORD" > "$OFFLINE_AGENT_SIGNING_PASSWORD_FILE"
+          unset RELEASE_KEYSTORE_B64 RELEASE_PASSWORD
+          chmod 600 "$OFFLINE_AGENT_KEYSTORE" "$OFFLINE_AGENT_SIGNING_PASSWORD_FILE"
+
+          actual=$(keytool -exportcert -alias offline-agent \
+            -keystore "$OFFLINE_AGENT_KEYSTORE" \
+            -storepass:file "$OFFLINE_AGENT_SIGNING_PASSWORD_FILE" \
+            | sha256sum | awk '{print $1}')
+          [[ "$actual" == "$expected" ]] || {
+            echo "::error::Keystore certificate does not match the trusted fingerprint. Refusing to sign."
+            exit 1
+          }
+
+          ./gradlew :app:assembleRelease --no-daemon --no-build-cache --no-configuration-cache --console=plain
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify release APK and exact certificate
+        shell: bash
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.OFFLINE_AGENT_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          sdk_root=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+          : "${sdk_root:?Android SDK not configured}"
+          build_tools="$sdk_root/build-tools/36.0.0"
+
+          test -s "$apk"
+          bash scripts/verify-apks.sh "$apk"
+
+          expected=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          cert_report=$("$build_tools/apksigner" verify --verbose --print-certs "$apk")
+          actual=$(printf '%s\n' "$cert_report" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}')
+          [[ "$actual" == "$expected" ]] || {
+            echo "::error::APK signer does not exactly match the trusted release certificate."
+            exit 1
+          }
+
+          badge=$("$build_tools/aapt" dump badging "$apk")
+          package_line=$(printf '%s\n' "$badge" | sed -n '1p')
+          [[ "$package_line" == "package: name='com.cortana.hologram'"* ]]
+
+          mkdir -p release-artifact
+          cp "$apk" release-artifact/app-release.apk
+          (
+            cd release-artifact
+            sha256sum app-release.apk > SHA256SUMS
+            printf 'Commit: %s\n%s\nCertificate SHA-256: %s\n' "$GITHUB_SHA" "$package_line" "$actual" > RELEASE-INFO.txt
+            printf '%s\n' "$cert_report" > SIGNING-REPORT.txt
+          )
+
+      - name: Upload verified public APK files only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: holographic-companion-stable-apk
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            release-artifact/app-release.apk
+            release-artifact/SHA256SUMS
+            release-artifact/RELEASE-INFO.txt
+            release-artifact/SIGNING-REPORT.txt
